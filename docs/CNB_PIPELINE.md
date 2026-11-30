@@ -12,15 +12,31 @@
 
 两条发布路径复用同一段 YAML 锚点（`&cnb_publish` / `*cnb_publish`），避免配置漂移。构建节点固定 `cnb:arch:amd64`，8 CPU，启用 `services: [docker]`，Job 镜像为 `node:22`（提供 node 与 git）。
 
+### 超时与无输出看门狗
+
+CNB 的 `_job` 级 `timeout` 同时决定任务超时和「无输出」超时。每个 `stages` 里用 `script` 的条目都是一个 job，因此在对应 stage 上声明：
+
+| stage | `timeout` | 原因 |
+| --- | --- | --- |
+| 读取并校验版本 | 默认 | 秒级完成 |
+| 构建并推送 app 镜像 | `30m` | 正常构建远短于此，但仍需防挂死 |
+| 构建并推送 compiler 镜像 (medium) | `4h` | `tlmgr` 安装约 3058 个宏包，大包下载可能长时间无输出 |
+
+仅靠 `timeout: 4h` 还不够：`docker build` 默认输出会缓冲，而 tlmgr 静默下载仍可能被看门狗判定为「无输出」。因此 `build-push.sh` 还加了 `--progress=plain` 和每 30 秒一行的心跳（见下）。
+
 ## 版本来源与同步规则
 
 - **唯一来源**是 `package.json` 的 `version`（当前 `1.26.0`），流水线中**没有硬编码版本号**。`scripts/cnb/version.sh` 读取它、校验严格 `X.Y.Z` 格式，并输出 `ALDINE_VERSION=...` 供后续步骤复用。
 - 若 **HEAD 上存在 `v*` git tag**，脚本会逐个比对：tag 去掉 `v` 后必须等于 package.json 版本，否则立即失败，防止 CNB 分支版本漂移。HEAD 没有 tag 时跳过该检查。
 - 在 `tag_push` 中 CNB 会把 `CNB_BRANCH` 设为 tag 名、`CNB_IS_TAG=true`，脚本也据此校验（浅克隆没有本地 tag 时仍然生效）。
 - 每次发布都会给镜像打两个 tag：精确版本（如 `1.26.0`）与 `latest`。
-  - **版本 tag 不可覆盖**：推送前用 `docker manifest inspect` 检查，已存在则失败，需升版本后重发。
-  - **`latest` 允许移动**：每次成功发布都会更新。
-- 因此 `main` 上若当前版本已经发布过，版本 tag 守卫会使流水线失败——这是刻意行为，不是故障：要再发布就先升 `package.json` 版本。
+  - **版本 tag 不可覆盖**：推送前用 `docker manifest inspect` 检查，已存在则**跳过该制品**，不覆盖、不失败。
+  - **`latest` 允许移动**：每次真正成功发布的制品都会更新它的 `latest`；被跳过的制品保持原样（它上一次发布时 `latest` 已指向同一版本）。
+- **同版本重试会跳过已发布制品**：`main` 上当前版本若已发布过 app，`build-push.sh` 会打印 `[skip]` 及原因、跳过 app 的构建与推送，但继续构建并发布缺失的制品（例如 compiler），流水线整体成功。想重新发布某个制品必须升 `package.json` 版本；跳过不等于覆盖。
+
+## 构建期心跳（防无输出看门狗）
+
+`build-push.sh` 用 `docker build --progress=plain` 让构建步骤持续输出；非 dry-run 构建期间再启动一个轻量后台心跳，每 30 秒打印一行 `[heartbeat] building <artifact> (<version>) ...`，让 tlmgr 静默下载大包时也始终有输出。心跳子进程在构建结束（成功或失败）时都会被清理，避免遗留孤儿进程或污染后续 push 阶段。间隔可用 `CNB_HEARTBEAT_INTERVAL`（正整数秒）覆盖，便于本地验证。
 
 ## 镜像地址
 
@@ -75,13 +91,13 @@ docker pull docker.cnb.cool/wilson-lyc/aldine/aldine-compiler:latest
 ## 脚本
 
 - `scripts/cnb/version.sh` — 读取并校验版本、检查 git tag 漂移；`--value` 只输出版本号，`--no-tag-check` 跳过 tag 检查。
-- `scripts/cnb/build-push.sh <artifact> <context> <dockerfile> [KEY=VALUE ...]` — 登录、版本 tag 不可覆盖守卫、构建、推送版本 tag 与 `latest`、推送后校验。`PACKAGES_REFRESH` 固定取版本号，用于让 Dockerfile 中的系统包步骤随版本刷新（与 GHCR 一致）。
+- `scripts/cnb/build-push.sh <artifact> <context> <dockerfile> [KEY=VALUE ...]` — 登录、版本 tag 不可覆盖守卫（已存在则打印 `[skip]` 并跳过该制品）、`docker build --progress=plain` + 心跳、推送版本 tag 与 `latest`、推送后校验。`PACKAGES_REFRESH` 固定取版本号，用于让 Dockerfile 中的系统包步骤随版本刷新（与 GHCR 一致）。`CNB_HEARTBEAT_INTERVAL` 可调心跳间隔（默认 30s）。
 
 ## 首次发布与回滚
 
 1. 确认流水线的 `CNB_TOKEN` 对 `wilson-lyc/aldine` 的 Docker 制品库有写权限。
 2. 确认 `package.json` 版本就是希望发布的版本；若要带 tag，推送与之一致的 `v<version>` tag（如 `v1.26.0`）。
-3. 推送 `main` 或 tag 触发流水线。首次发布时版本 tag 不存在，守卫通过；登录 → 构建 → 推送两个 tag → 校验。
+3. 推送 `main` 或 tag 触发流水线。首次发布时版本 tag 不存在，守卫通过；登录 → 构建 → 推送两个 tag → 校验。若某个制品的版本 tag 已存在（例如首次只成功发布了 app），该制品会被跳过并打印 `[skip]`，其余制品照常发布——这就是同版本重试的正确行为。
 4. 回滚：版本 tag 不可变，不能重发同一个版本。把部署的镜像 tag 改回一个已发布过的旧版本（如 `:1.25.0`）即可回滚；若必须让 `latest` 回退，用有写权限的令牌手动 `docker pull <旧版本 tag>` 后重新 `docker tag` 并 `docker push :latest`。修复问题应升版本后新发，而不是覆盖旧 tag。
 
 ## 验证（不联网、不推送）
@@ -91,8 +107,28 @@ bash -n scripts/cnb/version.sh scripts/cnb/build-push.sh
 bash scripts/cnb/version.sh              # ALDINE_VERSION=1.26.0
 bash scripts/cnb/version.sh --value      # 1.26.0
 
+# YAML 解析（用任意 YAML 解析器；下例为 Node 的 yaml 包）
+node -e 'const fs=require("fs");const y=require("yaml");const c=y.parse(fs.readFileSync(".cnb.yml","utf8"));console.log(c.main.push[0].stages.map(s=>[s.name,s.timeout]))'
+
 CNB_DRY_RUN=1 CNB_REPO_SLUG_LOWERCASE=wilson-lyc/aldine CNB_TOKEN=fake \
   bash scripts/cnb/build-push.sh aldine-app . apps/server/Dockerfile
 ```
 
-`CNB_DRY_RUN=1` 只计算并打印版本、镜像名与 tag，不登录、不构建、不推送，也**不会使用真实 `CNB_TOKEN`**。
+`CNB_DRY_RUN=1` 只计算并打印版本、镜像名、tag、`--progress=plain` 与心跳计划，不登录、不构建、不推送，也**不会使用真实 `CNB_TOKEN`**。
+
+用假 `docker` 模拟「已存在的 tag」，可在 dry-run 中验证 skip 分支，全程无网络、无真实令牌：
+
+```bash
+shim="$(mktemp -d)"
+cat > "$shim/docker" <<'EOF'
+#!/usr/bin/env bash
+[ "$1" = manifest ] && [ "$2" = inspect ] && exit 0   # 假装 tag 已存在
+exit 1
+EOF
+chmod +x "$shim/docker"
+PATH="$shim:$PATH" CNB_DRY_RUN=1 CNB_REPO_SLUG_LOWERCASE=wilson-lyc/aldine \
+  bash scripts/cnb/build-push.sh aldine-app . apps/server/Dockerfile  # 打印 [skip] 后退出 0
+rm -rf "$shim"
+```
+
+心跳也可离线验证：把假 `docker` 的 `build` 分支改成 `sleep 3`，`manifest inspect` 用临时文件模拟「构建前不存在、推送后存在」，设 `CNB_HEARTBEAT_INTERVAL=1` 运行非 dry-run，即可看到 `[heartbeat] building ...` 行并在结束后确认无心跳进程残留。
