@@ -1,0 +1,6 @@
+$:
+  vscode:
+    - runner:
+        cpus: 2
+      services:
+        - vscode
