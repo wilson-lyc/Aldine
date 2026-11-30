@@ -166,7 +166,8 @@ and in `33-remotes.spec.ts` against `e2e/tests/mock-gitlab.mjs`; provisioning
 - **GL-2** — I import a project from a nested group path
   (`group/subgroup/project`).
 - **GL-3** — I publish a local project to GitLab, optionally into a group I
-  pick from the Owner list (an organisation on GitHub and Gitea / Forgejo).
+  pick from the Owner list (an organisation on GitHub, Gitea / Forgejo and
+  CNB).
 - **GL-4** — I push, pull and switch branches exactly as with GitHub.
 - **GL-5** — I open a merge request from the editor.
 - **GL-6** — As an operator I hide a provider with `REMOTE_PROVIDERS`;
@@ -216,6 +217,37 @@ Forgejo (Codeberg) share one API, so one provider covers both.*
   wall, in the import dialog and in the editor.
 - **GT-7** — As an operator I hide the provider with `REMOTE_PROVIDERS`; a
   project linked to it says so instead of failing.
+
+## CNB sync (CN)
+
+*Automated in `apps/server/test/cnb.test.mjs` against its in-process swagger
+mock and in `33-remotes.spec.ts` against `e2e/tests/mock-cnb.mjs`, whose
+repositories are real bare repos under `.data-e2e-cnb`. CNB is one hosted
+instance, so the connect dialog has no instance URL field; the token page is
+https://cnb.cool/profile/token. Endpoints in `apps/server/src/cnb.ts` follow
+https://api.cnb.cool/swagger.json.*
+
+- **CN-1** — I connect with a personal access token; no OAuth app is needed
+  and the token must carry `account-profile:r` (connect), `account-engage:r`
+  (list), `repo-basic-info:r` and `repo-code:r` (read/import), `repo-pr:r`
+  (list pull requests), plus `repo-pr:rw` and `group-resource:rw` to publish.
+- **CN-2** — I import an `org/repo` repository, including one outside the
+  first page; the list walks CNB's `page`/`page_size` pages until an empty
+  page, and a path or pasted cnb.cool URL finds a repository the list omits.
+- **CN-3** — I publish a local project into my account or a group from the
+  Owner list; the repository is created with `POST /{slug}/-/repos` and
+  `visibility: private | public | secret`.
+- **CN-4** — I push, pull and switch branches as with the other providers.
+  Git uses `https://cnb.cool/{org}/{repo}` with the fixed user name `cnb` and
+  the token as the password, so no token is stored in `.git/config`; a clone
+  URL on another host is refused.
+- **CN-5** — I open a pull request from the editor: the dialog says "pull
+  request", the PR is created with `POST /{repo}/-/pulls` and its link opens
+  on `https://cnb.cool/{org}/{repo}/-/pulls/{number}`.
+- **CN-6** — A revoked token gets the reconnect prompt instead of an error
+  wall, in the import dialog and in the editor.
+- **CN-7** — `REMOTE_PROVIDERS` can hide CNB without affecting GitHub,
+  GitLab or Gitea links; `CNB_API_BASE` is a test-only override.
 
 ## Git access (GA)
 

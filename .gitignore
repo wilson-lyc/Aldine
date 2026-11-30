@@ -4,6 +4,7 @@ dist/
 .data-e2e/
 .data-e2e-gitlab/
 .data-e2e-gitea/
+.data-e2e-cnb/
 .data-e2e-prov/
 .data-auth/
 .data-auth-approval/

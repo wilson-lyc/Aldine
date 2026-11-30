@@ -61,6 +61,9 @@ services:
       GITLAB_URL: ${GITLAB_URL:-https://gitlab.com}
       GITLAB_CLIENT_ID: ${GITLAB_CLIENT_ID:-}
       GITLAB_CLIENT_SECRET: ${GITLAB_CLIENT_SECRET:-}
+      # CNB sync (cnb.cool) is PAT-only on a single host; no OAuth app or URL
+      # setting. Users create a token at https://cnb.cool/profile/token.
+      # REMOTE_PROVIDERS default: github,gitlab,gitea,cnb
       REMOTE_PROVIDERS: ${REMOTE_PROVIDERS:-}
       # Connect to Zotero: an application from zotero.org/oauth/apps, callback
       # <ALDINE_PUBLIC_URL>/api/zotero/oauth/callback; needs ALDINE_PUBLIC_URL.

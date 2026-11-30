@@ -51,19 +51,21 @@ Live collaboration, a recompile, and a SyncTeX jump, in one real recording (comp
   presence, conflict-free by construction. Unlimited collaborators.
 - **Git-native with branches**: every project is a real git repository.
   Create branches, edit them independently, merge back from the UI. Publish a
-  project to GitHub, GitLab, Gitea or Forgejo and a co-author can clone it and
-  keep using VS Code; their commits come back with one Pull.
+  project to GitHub, GitLab, Gitea, Forgejo or CNB and a co-author can clone
+  it and keep using VS Code; their commits come back with one Pull.
 - **Fast, sandboxed compiles**: TeX Live + latexmk with persistent
   incremental builds (~2s warm recompiles) in a no-egress container with
   restricted shell-escape; errors surfaced with line numbers and
   click-to-jump.
-- **GitHub/GitLab/Gitea/Forgejo sync**: import from GitHub, GitLab, Gitea or
-  Forgejo as a project *or publish a local project to a fresh repo*, push/pull
-  with ahead/behind indicators, branches, a conflicting pull that lists the
-  files and keeps your version until you take the remote's, server-side
-  autopush, and open a pull or merge request, all from the editor. gitlab.com
-  and self-hosted GitLab, any Gitea or Forgejo instance (Codeberg included);
-  a personal access token needs no OAuth app. A team instance can create
+- **GitHub/GitLab/Gitea/Forgejo/CNB sync**: import from GitHub, GitLab, Gitea,
+  Forgejo or CNB as a project *or publish a local project to a fresh repo*,
+  push/pull with ahead/behind indicators, branches, a conflicting pull that
+  lists the files and keeps your version until you take the remote's,
+  server-side autopush, and open a pull or merge request, all from the editor.
+  gitlab.com and self-hosted GitLab, any Gitea or Forgejo instance (Codeberg
+  included), and cnb.cool with git on the same host as its web UI for faster
+  access from mainland China; a personal access token needs no OAuth app.
+  A team instance can create
   every new project in a GitLab group automatically and push every autosave
   from the server.
 - **Native Zotero integration**: link your whole Zotero library *or a single
@@ -369,6 +371,7 @@ npm run typecheck -w apps/web && npm run test -w apps/web   # tsc + vitest
 npm run test:github -w apps/server                          # GitHub-sync integration
 npm run test:gitlab -w apps/server                          # GitLab-sync integration
 npm run test:gitea -w apps/server                           # Gitea/Forgejo-sync integration
+npm run test:cnb -w apps/server                             # CNB provider unit + mock (no network)
 npm run test:db -w apps/server                              # datastore conformance
 ```
 
@@ -462,7 +465,10 @@ ZOTERO_OAUTH_CLIENT_KEY=
 ZOTERO_OAUTH_CLIENT_SECRET=
 # Gitea / Forgejo sync: users paste a token and their instance URL; this one starts the field
 # GITEA_URL=https://git.example.edu
-# REMOTE_PROVIDERS=github,gitlab,gitea   # hide a provider by leaving it out
+# CNB sync (cnb.cool): PAT only, no server-side setting; tokens are made at
+# https://cnb.cool/profile/token, git clone uses the fixed user name cnb
+# CNB_API_BASE=https://api.cnb.cool     # test override only, never set in production
+# REMOTE_PROVIDERS=github,gitlab,gitea,cnb   # hide a provider by leaving it out
 # Optional: every new project is also created on GitLab in this group (service
 # account PAT with scope api and Owner on the group). Off unless both are set.
 GITLAB_TOKEN=
@@ -571,7 +577,7 @@ For how this scales past one box (and what the remaining walls are), see
 Commits Aldine makes for a signed-in person (checkpoints, merges, reverts,
 publish and pull, switching branch) are authored under the account name with
 a made-up address, `jane.smith@aldine.local`; Aldine itself is the committer.
-GitHub, GitLab, Gitea and Forgejo link a commit to a profile by its author
+GitHub, GitLab, Gitea, Forgejo and CNB link a commit to a profile by its author
 email, so that address links to nobody. To have the commits show up on your
 profile, set **Commit email** in Account settings to an address your git
 host knows. The host's noreply address keeps your own private:
@@ -604,7 +610,7 @@ one of the plugin's own panels), `ui.registerCommand` (a palette command),
 A template is a folder with a `template.json` and the files to start from;
 the shipped ones live in `templates/`. A group that keeps its own thesis,
 poster or report templates puts the same layout in any git repository
-(GitHub, GitLab, Gitea, a bare repo over https), lists it in
+(GitHub, GitLab, Gitea, CNB, a bare repo over https), lists it in
 `TEMPLATE_REPOS`, and the templates appear in the gallery under the
 repository's name, refreshed on an interval or with "Refresh templates", with
 `{{PROJECT_NAME}}`, `{{AUTHOR}}`, `{{DATE}}` and `{{YEAR}}` filled in on

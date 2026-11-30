@@ -211,7 +211,7 @@ store.setRemoteLink(meta, null);
 check(!('github' in meta) && !('remote' in meta), 'null on a legacy-only meta removes github too');
 
 // ---------- remotes.providers / getProvider ----------
-eq(remotes.providers().map((p) => p.id), ['github', 'gitlab', 'gitea'], 'all three by default');
+eq(remotes.providers().map((p) => p.id), ['github', 'gitlab', 'gitea', 'cnb'], 'all four by default');
 eq(remotes.getProvider('gitlab')?.id, 'gitlab', 'getProvider finds gitlab');
 eq(remotes.getProvider('nope'), null, 'getProvider is null for an unknown id');
 eq(remotes.getProvider(undefined), null, 'getProvider is null for undefined');
@@ -224,7 +224,7 @@ eq(remotes.providers().map((p) => p.id), ['github', 'gitlab'], 'allowlist is tri
 process.env.REMOTE_PROVIDERS = 'bitbucket';
 eq(remotes.providers(), [], 'an allowlist naming no known provider yields none');
 delete process.env.REMOTE_PROVIDERS;
-eq(remotes.providers().length, 3, 'back to all three once the env var is gone');
+eq(remotes.providers().length, 4, 'back to all four once the env var is gone');
 check(remotes.isProviderId('bitbucket') === false, 'isProviderId rejects unknown ids');
 
 // ---------- the connection ladder with a project's own token ----------

@@ -3478,7 +3478,7 @@ button{font:inherit;font-weight:600;color:#fff;background:var(--accent);border:0
     return { ok: true };
   });
 
-  // ---------- remote providers (GitHub, GitLab, Gitea/Forgejo): per-user connection ----------
+  // ---------- remote providers (GitHub, GitLab, Gitea/Forgejo, CNB): per-user connection ----------
   // In no-auth (single-tenant) mode there's no user, so connections hang off a
   // fixed 'local' id. The provider comes from the URL for account-level routes
   // (`/api/remotes/:provider/*`) and from the stored link for project routes

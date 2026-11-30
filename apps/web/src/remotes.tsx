@@ -44,6 +44,11 @@ const GITEA_ICON = (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/></svg>
 );
 
+/* A cube: CNB is a single cloud-native build host, so no instance variant needs a second mark. */
+const CNB_ICON = (
+  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>
+);
+
 export const REMOTES: Record<RemoteProviderId, RemoteDescriptor> = {
   github: {
     id: 'github',
@@ -88,6 +93,20 @@ export const REMOTES: Record<RemoteProviderId, RemoteDescriptor> = {
     baseUrlRequired: true,
     defaultBaseUrl: 'https://codeberg.org',
     baseUrlPlaceholder: 'https://codeberg.org',
+  },
+  cnb: {
+    id: 'cnb',
+    label: 'CNB',
+    icon: CNB_ICON,
+    changeRequest: 'pull request',
+    tokenPlaceholder: 'CNB token (needs Git read/write, Issue & PR management and Migration tools)',
+    tokenHelp: 'Create one on CNB under Profile → Access tokens, with the Git read/write, Issue & PR management and Migration tools scenarios selected.',
+    tokenPage: () => 'https://cnb.cool/profile/token',
+    tokenPageNote: ' with the Git read/write, Issue & PR management and Migration tools scenarios selected.',
+    selfHosted: false,
+    baseUrlRequired: false,
+    defaultBaseUrl: 'https://cnb.cool',
+    baseUrlPlaceholder: 'https://cnb.cool',
   },
 };
 

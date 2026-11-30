@@ -7,13 +7,14 @@ import path from 'node:path';
 import { execFileSync } from 'node:child_process';
 
 /**
- * GitLab as a second remote provider (Stage A) and Gitea/Forgejo as a third.
- * The app server talks to tests/mock-gitlab.mjs (GITLAB_API_BASE) and
- * tests/mock-gitea.mjs (GITEA_API_BASE), whose projects are real bare repos
- * under .data-e2e-gitlab and .data-e2e-gitea, so clone/push/pull run against
- * actual git. The connection lives server-side (META_DIR=.secrets-e2e), so it
- * carries across tests and runs: every test that needs a state establishes
- * it itself.
+ * GitLab as a second remote provider (Stage A), Gitea/Forgejo as a third and
+ * CNB as a fourth. The app server talks to tests/mock-gitlab.mjs
+ * (GITLAB_API_BASE), tests/mock-gitea.mjs (GITEA_API_BASE) and
+ * tests/mock-cnb.mjs (CNB_API_BASE), whose projects are real bare repos under
+ * .data-e2e-gitlab, .data-e2e-gitea and .data-e2e-cnb, so clone/push/pull run
+ * against actual git. The connection lives server-side (META_DIR=.secrets-e2e),
+ * so it carries across tests and runs: every test that needs a state
+ * establishes it itself.
  */
 const GITLAB = Number(process.env.E2E_GITLAB_PORT || 4921);
 const MOCK = `http://localhost:${GITLAB}`;
@@ -24,6 +25,10 @@ const GITEA = Number(process.env.E2E_GITEA_PORT || 4923);
 const GITEA_MOCK = `http://localhost:${GITEA}`;
 const GITEA_DATA = path.resolve(__dirname, '../../.data-e2e-gitea');
 const GITEA_BARE = path.join(GITEA_DATA, 'e2e-user/paper.git');
+const CNB = Number(process.env.E2E_CNB_PORT || 4925);
+const CNB_MOCK = `http://localhost:${CNB}`;
+const CNB_DATA = path.resolve(__dirname, '../../.data-e2e-cnb');
+const CNB_BARE = path.join(CNB_DATA, 'e2e-user/paper.git');
 
 const git = (args: string[], cwd?: string) =>
   execFileSync('git', args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
@@ -47,22 +52,24 @@ async function openFile(page: Page, name: string) {
 }
 
 test.describe('remote providers on Home', () => {
-  test('Home offers all three git hosts', async ({ page }) => {
+  test('Home offers all four git hosts', async ({ page }) => {
     await page.goto('/');
     await page.getByTestId('new-menu').click();
     await expect(page.getByTestId('new-from-github')).toBeVisible();
     await expect(page.getByTestId('new-from-gitlab')).toBeVisible();
     await expect(page.getByTestId('new-from-gitea')).toContainText('Clone from Gitea / Forgejo…');
+    await expect(page.getByTestId('new-from-cnb')).toContainText('Clone from CNB…');
   });
 
-  test('/api/remotes lists all three providers with their labels', async ({ request }) => {
+  test('/api/remotes lists all four providers with their labels', async ({ request }) => {
     const res = await request.get('/api/remotes');
     expect(res.ok()).toBeTruthy();
     const list: { id: string; label: string; changeRequestLabel: string; selfHosted: boolean; baseUrlRequired: boolean; oauth: boolean }[] = await res.json();
-    expect(list.map((r) => r.id).sort()).toEqual(['gitea', 'github', 'gitlab']);
-    expect(Object.fromEntries(list.map((r) => [r.id, r.label]))).toEqual({ gitea: 'Gitea / Forgejo', github: 'GitHub', gitlab: 'GitLab' });
+    expect(list.map((r) => r.id).sort()).toEqual(['cnb', 'gitea', 'github', 'gitlab']);
+    expect(Object.fromEntries(list.map((r) => [r.id, r.label]))).toEqual({ cnb: 'CNB', gitea: 'Gitea / Forgejo', github: 'GitHub', gitlab: 'GitLab' });
     expect(list.find((r) => r.id === 'gitlab')?.changeRequestLabel).toBe('merge request');
     expect(list.find((r) => r.id === 'gitea')).toMatchObject({ changeRequestLabel: 'pull request', selfHosted: true, baseUrlRequired: true, oauth: false });
+    expect(list.find((r) => r.id === 'cnb')).toMatchObject({ label: 'CNB', changeRequestLabel: 'pull request', selfHosted: false, baseUrlRequired: false, oauth: false });
   });
 
   test('the Gitea / Forgejo connect dialog always asks for the instance URL', async ({ page }) => {
@@ -151,6 +158,12 @@ test.describe('remote providers on Home', () => {
     await expect(link).toHaveCount(0);
     await page.getByTestId('gitea-baseurl').fill('https://codeberg.org');
     await expect(link).toHaveAttribute('href', 'https://codeberg.org/user/settings/applications');
+
+    // CNB is a single instance: the token page is fixed and there is no URL field
+    link = await connectForm('new-from-cnb', 'cnb');
+    await expect(link).toHaveText('Create a token on cnb.cool');
+    await expect(link).toHaveAttribute('href', 'https://cnb.cool/profile/token');
+    await expect(page.getByTestId('cnb-baseurl')).toHaveCount(0);
   });
 });
 
@@ -291,6 +304,149 @@ test.describe('Gitea / Forgejo sync', () => {
     await expect(modal).toHaveCount(0);
     await expect(page.getByTestId('gitea-sync')).toBeVisible();
     expect(git(['--git-dir', path.join(GITEA_DATA, 'e2e-user/forge-paper.git'), 'show', 'main:main.tex'])).toContain('\\documentclass');
+  });
+});
+
+test.describe('CNB sync', () => {
+  test.describe.configure({ mode: 'serial' });
+  let projectId = '';
+
+  test('PAT connect then import of a CNB repository', async ({ page }) => {
+    await page.goto('/');
+    await startFrom(page, 'new-from-cnb');
+    await expect(page.getByTestId('cnb-import')).toBeVisible();
+    const disconnect = page.getByTestId('cnb-disconnect');
+    const tokenInput = page.getByTestId('cnb-token');
+    await expect(disconnect.or(tokenInput)).toBeVisible();
+    if (await disconnect.isVisible()) { await disconnect.click(); await expect(tokenInput).toBeVisible(); }
+    await tokenInput.fill('e2e-token');
+    await page.getByTestId('cnb-connect').click();
+
+    await expect(page.getByTestId('cnb-repos')).toBeVisible();
+    await expect(page.getByTestId('cnb-import')).toContainText('Connected as e2e-user');
+    const repo = page.getByTestId('cnb-repo-e2e-user/paper');
+    await expect(repo).toBeVisible();
+    // a repository the list does not return is found by its page URL
+    await expect(page.getByTestId('cnb-repo-other-team/shared-paper')).toHaveCount(0);
+    await page.getByTestId('cnb-filter').fill(`${CNB_MOCK}/other-team/shared-paper.git`);
+    await expect(page.getByTestId('cnb-repo-other-team/shared-paper')).toBeVisible();
+    await page.getByTestId('cnb-filter').fill('');
+    await repo.click();
+
+    await expect(page.getByTestId('editor-shell')).toBeVisible({ timeout: 30_000 });
+    await expect(page.getByTestId('cnb-sync')).toBeVisible();
+    projectId = new URL(page.url()).pathname.split('/').pop()!;
+    expect(projectId).toBeTruthy();
+    await openFile(page, 'main.tex');
+    await expect(page.locator('.cm-content')).toContainText('Hello from CNB');
+  });
+
+  test('push reaches the bare repo, a branch and a pull request follow', async ({ page }) => {
+    await page.addInitScript(() => {
+      (window as any).__opened = [];
+      window.open = ((url: string) => { (window as any).__opened.push(url); return null; }) as any;
+      window.localStorage.setItem('aldine.autoTypeset', '0');
+      window.localStorage.setItem('aldine.remotePollMs', '1000');
+    });
+    await page.goto(`/p/${projectId}`);
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    await openFile(page, 'main.tex');
+    const content = page.locator('.cm-content');
+    await expect(content).toContainText('Hello from CNB');
+
+    const marker = `CNB-E2E-${Date.now()}`;
+    await page.locator('.cm-line', { hasText: 'Hello from CNB' }).click();
+    await page.keyboard.type(` ${marker}`);
+    await expect(content).toContainText(marker);
+
+    await page.getByTestId('branch-menu').click();
+    await page.getByTestId('cnb-push-btn').click();
+    await expect(page.getByTestId('push-dialog')).toContainText('Push to CNB');
+    await page.getByTestId('push-message').fill('Add e2e marker');
+    await page.getByTestId('push-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Pushed to CNB' })).toBeVisible();
+    expect(git(['--git-dir', CNB_BARE, 'show', 'main:main.tex'])).toContain(marker);
+
+    // an external commit on the host comes back with Pull, even with the editor open
+    const external = `External CNB edit ${Date.now()}`;
+    const work = fs.mkdtempSync(path.join(os.tmpdir(), 'aldine-e2e-cnb-'));
+    try {
+      git(['clone', '-q', CNB_BARE, `${work}/clone`]);
+      const file = path.join(work, 'clone', 'main.tex');
+      fs.writeFileSync(file, fs.readFileSync(file, 'utf8').replace('\\end{document}', `${external}\n\\end{document}`));
+      git(['add', '-A'], `${work}/clone`);
+      git(['-c', 'commit.gpgsign=false', '-c', 'user.email=e2e@aldine.dev', '-c', 'user.name=e2e', 'commit', '-q', '--no-gpg-sign', '-m', 'external'], `${work}/clone`);
+      git(['push', '-q', 'origin', 'main'], `${work}/clone`);
+    } finally { fs.rmSync(work, { recursive: true, force: true }); }
+
+    await expect(page.getByTestId('cnb-counts')).toContainText('↓1', { timeout: 15_000 });
+    await expect(page.getByTestId('cnb-sync-action')).toHaveText('Pull');
+    await page.getByTestId('cnb-pull-toast').click();
+    await expect(page.locator('.toast').filter({ hasText: 'Pulled from CNB' })).toBeVisible();
+    await expect(content).toContainText(external);
+    await expect(content).toContainText(marker);
+
+    const chip = page.getByTestId('branch-menu');
+    if (!(await page.getByTestId('branch-list').isVisible())) await chip.click();
+    await expect(page.getByTestId('cnb-open-pr')).toHaveCount(0);
+    const branch = `cnb-feature-${Date.now()}`;
+    await page.getByTestId('new-branch').click();
+    await page.getByTestId('new-branch-name').fill(branch);
+    await page.getByTestId('new-branch-create').click();
+    await expect(page.locator('.toast').filter({ hasText: `Created branch ${branch}` })).toBeVisible();
+    expect(git(['--git-dir', CNB_BARE, 'for-each-ref', '--format=%(refname:short)', 'refs/heads'])).toContain(branch);
+
+    if (!(await page.getByTestId('branch-list').isVisible())) await chip.click();
+    await page.getByTestId('cnb-open-pr').click();
+    const dialog = page.getByTestId('pr-dialog');
+    await expect(dialog.locator('h2')).toHaveText('Open pull request');
+    await page.getByTestId('pr-title').fill('E2E CNB pull request');
+    await page.getByTestId('pr-confirm').click();
+    await expect(page.locator('.toast').filter({ hasText: /Opened pull request #\d+/ })).toBeVisible();
+    await expect.poll(() => page.evaluate(() => (window as any).__opened)).toEqual([expect.stringContaining('/-/pulls/')]);
+
+    const res = await page.request.get(`${CNB_MOCK}/__pulls`);
+    expect(res.ok()).toBeTruthy();
+    const list: { repo: string; head: string; base: string; title: string }[] = await res.json();
+    const mine = list.filter((m) => m.repo === 'e2e-user/paper' && m.title === 'E2E CNB pull request');
+    expect(mine).toHaveLength(1);
+    expect(mine[0]).toMatchObject({ head: branch, base: 'main' });
+  });
+
+  test('publish dialog lists CNB and publishes to it', async ({ page, request }) => {
+    // a re-run (or retry) must not hit "already exists" on the mock
+    await request.get(`${CNB_MOCK}/__delete/${encodeURIComponent('e2e-user/cnb-paper')}`);
+
+    await page.goto('/');
+    await page.getByTestId('new-project').click();
+    await page.getByTestId('new-project-name').fill('Publish To CNB');
+    await page.getByTestId('create-project').click();
+    await expect(page.getByTestId('editor-shell')).toBeVisible();
+    await expect(page.getByTestId('cnb-sync')).toHaveCount(0);
+
+    await page.getByTestId('branch-menu').click();
+    await page.getByTestId('remote-publish-open').click();
+    const modal = page.getByTestId('remote-publish');
+    await expect(modal).toBeVisible();
+    await expect(page.getByTestId('remote-publish-provider-cnb')).toHaveText('CNB');
+    await page.getByTestId('remote-publish-provider-cnb').click();
+    await expect(modal).toContainText('Publish to CNB');
+
+    const nameInput = page.getByTestId('publish-repo-name');
+    await expect(nameInput.or(page.getByTestId('cnb-token'))).toBeVisible();
+    if (!(await nameInput.isVisible())) {
+      await page.getByTestId('cnb-token').fill('e2e-token');
+      await page.getByTestId('cnb-connect').click();
+    }
+    await expect(nameInput).toBeVisible();
+    await nameInput.fill('cnb-paper');
+    await expect(page.getByTestId('publish-submit')).toContainText('Publish to CNB as cnb-paper');
+    await page.getByTestId('publish-submit').click();
+
+    await expect(page.locator('.toast').filter({ hasText: 'Published to e2e-user/cnb-paper' })).toBeVisible();
+    await expect(modal).toHaveCount(0);
+    await expect(page.getByTestId('cnb-sync')).toBeVisible();
+    expect(git(['--git-dir', path.join(CNB_DATA, 'e2e-user/cnb-paper.git'), 'show', 'main:main.tex'])).toContain('\\documentclass');
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { instanceBase, pushSummary, remoteDescriptor } from '../remotes';
+import { instanceBase, isRemoteProviderId, pushSummary, remoteDescriptor, REMOTE_IDS } from '../remotes';
 
 describe('instanceBase', () => {
   it('keeps origin and sub-path, without a trailing slash or API path', () => {
@@ -37,6 +37,39 @@ describe('tokenPage', () => {
   it('has no Gitea / Forgejo page without an instance', () => {
     expect(remoteDescriptor('gitea').tokenPage(undefined)).toBeNull();
     expect(remoteDescriptor('gitea').tokenPage('https://codeberg.org')).toBe('https://codeberg.org/user/settings/applications');
+  });
+
+  it('points CNB at its one token page even when an instance URL is passed', () => {
+    expect(remoteDescriptor('cnb').tokenPage(undefined)).toBe('https://cnb.cool/profile/token');
+    expect(remoteDescriptor('cnb').tokenPage('http://localhost:4929')).toBe('https://cnb.cool/profile/token');
+    expect(remoteDescriptor('cnb').repoTokenPage).toBeUndefined();
+  });
+});
+
+describe('CNB descriptor', () => {
+  const cnb = remoteDescriptor('cnb');
+
+  it('is a single-instance, PAT-only host that calls a change request a pull request', () => {
+    expect(cnb.id).toBe('cnb');
+    expect(cnb.label).toBe('CNB');
+    expect(cnb.changeRequest).toBe('pull request');
+    expect(cnb.selfHosted).toBe(false);
+    expect(cnb.baseUrlRequired).toBe(false);
+    expect(cnb.defaultBaseUrl).toBe('https://cnb.cool');
+    expect(cnb.baseUrlPlaceholder).toBe('https://cnb.cool');
+  });
+
+  it('names the token scopes in concrete, user-facing text', () => {
+    expect(cnb.tokenPlaceholder).toBe('CNB token (needs Git read/write, Issue & PR management and Migration tools)');
+    expect(cnb.tokenHelp).toContain('Profile → Access tokens');
+    expect(cnb.tokenHelp).toContain('Migration tools');
+    expect(cnb.tokenPageNote).toContain('Migration tools');
+  });
+
+  it('is a known remote provider', () => {
+    expect(REMOTE_IDS).toContain('cnb');
+    expect(isRemoteProviderId('cnb')).toBe(true);
+    expect(isRemoteProviderId('not-a-host')).toBe(false);
   });
 });
 

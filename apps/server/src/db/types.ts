@@ -179,7 +179,7 @@ export interface ProjectMeta {
 }
 
 export interface RemoteLink {
-  provider: 'github' | 'gitlab' | 'gitea';
+  provider: 'github' | 'gitlab' | 'gitea' | 'cnb';
   /** Host path of the repository: `owner/repo`, or `group/sub/project` on GitLab. */
   fullName: string;
   owner: string;

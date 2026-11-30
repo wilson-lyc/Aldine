@@ -2,13 +2,14 @@ import { db } from './db/index.js';
 import { github } from './github.js';
 import { gitlab } from './gitlab.js';
 import { gitea } from './gitea.js';
+import { cnb } from './cnb.js';
 import { RemoteApiError } from './remote-types.js';
 import type { RemoteConnection, RemoteProvider, RemoteProviderId } from './remote-types.js';
 import type { RemoteLink } from './db/types.js';
 
 export * from './remote-types.js';
 
-const ALL: RemoteProvider[] = [github, gitlab, gitea];
+const ALL: RemoteProvider[] = [github, gitlab, gitea, cnb];
 
 /** Providers this deployment offers. REMOTE_PROVIDERS="github" hides GitLab and Gitea entirely (routes 404). */
 export function providers(): RemoteProvider[] {

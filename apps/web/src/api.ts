@@ -111,7 +111,7 @@ export interface LastEdit { at: string; byId: string | null; byName: string | nu
 /** A project in the trash. `purgeAt` is when it stops being restorable. */
 export interface TrashedProject { id: string; name: string; deletedAt: string; purgeAt: string | null; thumb?: ProjectThumb | null }
 
-export type RemoteProviderId = 'github' | 'gitlab' | 'gitea';
+export type RemoteProviderId = 'github' | 'gitlab' | 'gitea' | 'cnb';
 /** A provider the server offers (honours its REMOTE_PROVIDERS allowlist). */
 /** `provisioning`: new projects are also created on this host (GitLab with a service token). */
 export interface RemoteInfo { id: RemoteProviderId; label: string; oauth: boolean; selfHosted: boolean; baseUrlRequired?: boolean; changeRequestLabel: 'pull request' | 'merge request'; provisioning: boolean }

@@ -45,7 +45,7 @@ const projectDir = (id) => path.join(process.env.DATA_DIR, 'projects', id);
 // ---------- account level ----------
 let r = await app.inject({url: '/api/remotes'});
 const listed = J(r);
-check(r.statusCode === 200 && listed.map((p) => p.id).sort().join() === 'gitea,github,gitlab', 'all three providers listed: ' + r.body);
+check(r.statusCode === 200 && listed.map((p) => p.id).sort().join() === 'cnb,gitea,github,gitlab', 'all four providers listed: ' + r.body);
 const gitea = listed.find((p) => p.id === 'gitea');
 check(gitea.label === 'Gitea / Forgejo' && gitea.changeRequestLabel === 'pull request', 'gitea label and noun: ' + JSON.stringify(gitea));
 check(gitea.selfHosted === true && gitea.baseUrlRequired === true && gitea.oauth === false, 'gitea is self-hosted, needs a URL, has no OAuth: ' + JSON.stringify(gitea));

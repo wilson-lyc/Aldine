@@ -1,12 +1,12 @@
 /**
- * Remote git hosting providers (GitHub, GitLab, Gitea/Forgejo). A provider is a thin REST
+ * Remote git hosting providers (GitHub, GitLab, Gitea/Forgejo, CNB). A provider is a thin REST
  * client plus the two facts git needs: how to put a token into a clone URL
  * and what the host calls a change request. Everything git-side lives in
  * gitops and is provider-neutral; everything user-facing (which provider a
  * project is linked to) is stored on the project, never taken from a request.
  */
 
-export type RemoteProviderId = 'github' | 'gitlab' | 'gitea';
+export type RemoteProviderId = 'github' | 'gitlab' | 'gitea' | 'cnb';
 
 export interface RemoteRepo {
   /** Opaque path on the host: `owner/repo` on GitHub, `group/sub/project` on GitLab. */
@@ -116,7 +116,13 @@ export async function jsonResponse(url: string, init: RequestInit, label: string
     const body = await res.text().catch(() => '');
     throw new RemoteApiError(`${label} API ${res.status}: ${body.slice(0, 200)}`, res.status);
   }
-  return { body: res.status === 204 ? null : await res.json(), headers: res.headers };
+  if (res.status === 204) return { body: null, headers: res.headers };
+  // A 2xx may legitimately carry no body (e.g. CNB's `201 Created` for POST
+  // /{slug}/-/repos declares no response schema). res.json() throws a
+  // SyntaxError on the empty string, which would be misreported as a failure
+  // of an operation that actually succeeded; treat an empty body as no data.
+  const text = (await res.text()).trim();
+  return { body: text ? JSON.parse(text) : null, headers: res.headers };
 }
 
 /** `jsonResponse` for callers that need the body only. */

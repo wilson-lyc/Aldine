@@ -1,6 +1,36 @@
+# CNB cloud-native build.
+# Publishing follows two rules that also govern the GHCR workflow:
+#   - the version comes only from package.json (scripts/cnb/version.sh)
+#   - a version tag is immutable; only `latest` moves
+# The `$: vscode` entry below is the untouched cloud dev environment.
 $:
   vscode:
     - runner:
         cpus: 2
       services:
         - vscode
+
+# App + compiler (medium scheme, the published default). The full TeX Live
+# variant is ~9 GB and opt-in, so it stays on GHCR / local compose; see
+# docs/CNB_PIPELINE.md. Single-arch amd64 only.
+main:
+  push: &cnb_publish
+    - runner:
+        tags: cnb:arch:amd64
+        cpus: 8
+      services:
+        - docker
+      docker:
+        image: node:22
+      stages:
+        - name: 读取并校验版本
+          script: bash scripts/cnb/version.sh
+        - name: 构建并推送 app 镜像
+          script: bash scripts/cnb/build-push.sh aldine-app . apps/server/Dockerfile
+        - name: 构建并推送 compiler 镜像 (medium)
+          script: bash scripts/cnb/build-push.sh aldine-compiler apps/compiler apps/compiler/Dockerfile TEXLIVE_SCHEME=medium
+
+# A v<version> tag pushes the same images; version.sh refuses drift between
+# the tag and package.json before anything is built.
+v*:
+  tag_push: *cnb_publish

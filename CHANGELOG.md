@@ -8,6 +8,18 @@ What 1.0 changes about that is in [docs/STABILITY.md](docs/STABILITY.md).
 ## [Unreleased]
 
 ### Added
+- **CNB (cnb.cool) as a fourth remote provider**: connect with a personal
+  access token from [cnb.cool/profile/token](https://cnb.cool/profile/token),
+  then import, publish, push, pull, branch and open a pull request from the
+  editor, just as with GitHub, GitLab and Gitea / Forgejo. CNB is a single
+  instance with no instance URL field and no OAuth; git and the web UI share
+  `cnb.cool`, which shortens the round trip from mainland China. The REST
+  client follows [api.cnb.cool/swagger.json](https://api.cnb.cool/swagger.json)
+  and git authenticates with the fixed user name `cnb` and the token as the
+  password. `REMOTE_PROVIDERS` now includes `cnb` (default
+  `github,gitlab,gitea,cnb`); `CNB_API_BASE` is a test-only override. GitHub,
+  GitLab and Gitea behavior and the visual editor's byte stability are
+  unchanged.
 - **Connect to Zotero**: on a server whose administrator registered an
   application at zotero.org/oauth/apps (`ZOTERO_OAUTH_CLIENT_KEY`,
   `ZOTERO_OAUTH_CLIENT_SECRET`, with `ALDINE_PUBLIC_URL` set), the Zotero panel and Account settings show

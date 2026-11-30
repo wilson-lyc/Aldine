@@ -82,7 +82,10 @@ ZOTERO_OAUTH_CLIENT_SECRET=...
 # Gitea / Forgejo sync (Codeberg included): users connect with a personal access
 # token and their instance URL. GITEA_URL fills that field in for them.
 # GITEA_URL=https://git.example.edu
-# REMOTE_PROVIDERS=github,gitlab,gitea   # comma list; leave one out to hide it
+# CNB sync (cnb.cool): PAT only, single instance, no server-side setting. Git
+# and the web UI share cnb.cool, which helps access from mainland China;
+# users make a token at https://cnb.cool/profile/token.
+# REMOTE_PROVIDERS=github,gitlab,gitea,cnb   # comma list; leave one out to hide it
 # GitLab provisioning — every new project is also created on GitLab, in this
 # group or a subgroup the user picks, and every autosave is pushed from the
 # server. GITLAB_TOKEN is a service-account PAT with scope `api` and Owner on
@@ -732,7 +735,8 @@ override file.
 | `GITLAB_CLIENT_ID/SECRET` | GitLab **sync** OAuth application with scope `api`; redirect URL `<ALDINE_PUBLIC_URL>/api/remotes/gitlab/oauth/callback`. Unset = token connect only |
 | `ZOTERO_OAUTH_CLIENT_KEY/SECRET` | Connect to Zotero: the client key and secret of an application registered at [zotero.org/oauth/apps](https://www.zotero.org/oauth/apps), callback URL `<ALDINE_PUBLIC_URL>/api/zotero/oauth/callback`. Zotero hands each user a read-only key (library and groups) through its OAuth 1.0a key exchange; the key is kept with the account in the datastore (META_DIR or Postgres), never under `DATA_DIR`. Each instance registers its own application. Needs `ALDINE_PUBLIC_URL` as well: the callback is built from it only, never from the request's `Host` or `X-Forwarded-Host`, so without it the button stays hidden. Unset = users paste a key they create at Zotero |
 | `GITEA_URL` | Gitea or Forgejo instance the connect and clone forms start from, and the one a connect without a URL uses (https only, sub-path installs included). Unset by default, so users type their instance. Users can still enter any other instance |
-| `REMOTE_PROVIDERS` | Comma list of remote providers offered in the UI (default `github,gitlab,gitea`; `gitea` is Gitea and Forgejo, Codeberg included, token connect with a mandatory instance URL and no server-side settings); leave one out to hide it |
+| `REMOTE_PROVIDERS` | Comma list of remote providers offered in the UI (default `github,gitlab,gitea,cnb`; `gitea` is Gitea and Forgejo, Codeberg included, token connect with a mandatory instance URL and no server-side settings; `cnb` is the single instance cnb.cool, PAT-only with no instance URL field); leave one out to hide it |
+| `CNB_API_BASE` | **Test only.** Replaces the whole `https://api.cnb.cool` REST prefix (an http mock URL is accepted, which also relaxes the clone-URL origin check). Never set it in production: it would send tokens to another host |
 | `GITLAB_TOKEN` | Service-account personal access token for GitLab provisioning: scope `api`, Owner on `GITLAB_DEFAULT_GROUP` (Maintainer cannot delete projects). Used only to create projects and subgroups in the group, push provisioned projects, and delete projects Aldine created; never to list or import a user's repositories. Provisioning is off unless both this and `GITLAB_DEFAULT_GROUP` are set |
 | `GITLAB_DEFAULT_GROUP` | Full path of the root group new projects are created in (`research/latex`); users may pick any subgroup of it in the new-project dialog, or create one. Deleting a project deletes the GitLab project only when Aldine created it, an imported repository is never touched; GitLab's delayed deletion is handled (a purge is requested, otherwise the scheduled date is reported), and restoring the project re-creates it in the same namespace |
 | `GITLAB_DEFAULT_VISIBILITY` | Visibility of provisioned GitLab projects: `private` (default), `internal` or `public` |
