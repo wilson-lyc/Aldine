@@ -1,0 +1,71 @@
+name: Publish CNB app image
+
+on:
+  push:
+    branches: [cnb-support]
+    paths:
+      - '.github/workflows/cnb-app-image.yml'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'apps/server/**'
+      - 'apps/web/**'
+      - 'plugins/**'
+      - 'templates/**'
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: aldine-cnb-app-image
+  cancel-in-progress: true
+
+jobs:
+  publish:
+    if: github.repository == 'wilson-lyc/Aldine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      IMAGE: ghcr.io/wilson-lyc/aldine-app
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - name: Build and publish the app only
+        id: build
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: apps/server/Dockerfile
+          platforms: linux/amd64
+          push: true
+          tags: ${{ env.IMAGE }}:cnb-support
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Verify the registry tag points to the built image
+        env:
+          EXPECTED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -euo pipefail
+          test -n "$EXPECTED_DIGEST"
+          ref="$IMAGE:cnb-support"
+          for attempt in 1 2 3 4 5; do
+            actual="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"' || true)"
+            if [[ "$actual" == "$EXPECTED_DIGEST" ]]; then
+              printf 'Verified `%s` at `%s`\n' "$ref" "$actual" >> "$GITHUB_STEP_SUMMARY"
+              echo "Verified $ref at $actual"
+              exit 0
+            fi
+            sleep 4
+          done
+          echo "::error::Expected $ref at $EXPECTED_DIGEST, got $actual"
+          exit 1
