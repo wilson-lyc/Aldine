@@ -1,0 +1,49 @@
+name: Tag existing Aldine CNB app
+
+on:
+  push:
+    branches: [cnb-support]
+    paths: ['.github/workflows/tag-cnb-app.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: aldine-cnb-app-image
+  cancel-in-progress: false
+
+jobs:
+  tag:
+    if: github.repository == 'wilson-lyc/Aldine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: ghcr.io/wilson-lyc/aldine-app
+      EXPECTED: sha256:7562502de2a9d2e65e2085b17fd44586c23a8e9a9d4ce8553dc5c75e98ceb91a
+      VERSION: '1.26.0'
+    steps:
+      - name: Install pinned crane release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o crane.tar.gz https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_x86_64.tar.gz
+          echo 'c1d593d01551f2c9a3df5ca0a0be4385a839bd9b86d4a76e18d7b17d16559127  crane.tar.gz' | sha256sum --check --strict
+          mkdir -p crane-bin
+          tar -xzf crane.tar.gz -C crane-bin crane
+          echo "$RUNNER_TEMP/crane-bin" >> "$GITHUB_PATH"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Add the version tag without rebuilding or overwriting
+        run: |
+          set -euo pipefail
+          [[ "$(crane digest "$IMAGE:cnb-support")" == "$EXPECTED" ]]
+          crane copy --no-clobber "$IMAGE@$EXPECTED" "$IMAGE:$VERSION"
+          [[ "$(crane digest "$IMAGE:$VERSION")" == "$EXPECTED" ]]
+          [[ "$(crane digest "$IMAGE:cnb-support")" == "$EXPECTED" ]]
+          echo "Verified $IMAGE:$VERSION and $IMAGE:cnb-support at $EXPECTED" | tee -a "$GITHUB_STEP_SUMMARY"
