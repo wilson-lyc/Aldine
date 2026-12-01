@@ -1,0 +1,98 @@
+name: Promote the CNB icon app image
+
+on:
+  push:
+    branches: [cnb-support]
+    paths: ['.github/workflows/promote-cnb-icon-app.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: aldine-cnb-app-image
+  cancel-in-progress: false
+
+jobs:
+  promote:
+    if: github.repository == 'wilson-lyc/Aldine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      IMAGE: ghcr.io/wilson-lyc/aldine-app
+      SOURCE: sha-fe5b90b0f761b0cb1f550b382ddaf04f4311fc87
+      NEW: sha256:7e4eebb967b4678cd108f5dfdd702eb341550342963bfc42018a913e444627e1
+      OLD: sha256:7562502de2a9d2e65e2085b17fd44586c23a8e9a9d4ce8553dc5c75e98ceb91a
+    steps:
+      - name: Install pinned crane release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o crane.tar.gz https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_x86_64.tar.gz
+          echo 'c1d593d01551f2c9a3df5ca0a0be4385a839bd9b86d4a76e18d7b17d16559127  crane.tar.gz' | sha256sum --check --strict
+          mkdir -p crane-bin
+          tar -xzf crane.tar.gz -C crane-bin crane
+          echo "$RUNNER_TEMP/crane-bin" >> "$GITHUB_PATH"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promote and verify app tags
+        run: |
+          set -euo pipefail
+          [[ "$(crane digest "$IMAGE:$SOURCE")" == "$NEW" ]]
+          for tag in 1.26.0 latest; do
+            current="$(crane digest "$IMAGE:$tag")"
+            [[ "$current" == "$OLD" || "$current" == "$NEW" ]]
+          done
+          for tag in 1.26.0 latest; do
+            crane tag "$IMAGE@$NEW" "$tag"
+          done
+          for tag in "$SOURCE" 1.26.0 latest; do
+            [[ "$(crane digest "$IMAGE:$tag")" == "$NEW" ]]
+            echo "Verified $IMAGE:$tag at $NEW" | tee -a "$GITHUB_STEP_SUMMARY"
+          done
+
+      - name: Retire the former app index
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          path=users/wilson-lyc/packages/container/aldine-app/versions
+          versions="$(gh api "$path" --paginate --slurp)"
+          ready=0
+          for attempt in 1 2 3 4 5 6; do
+            if jq -e --arg d "$NEW" --arg s "$SOURCE" '
+              any(.[][]; .name == $d and (([$s,"1.26.0","latest"] - (.metadata.container.tags // [])) | length) == 0)
+            ' <<< "$versions" >/dev/null; then ready=1; break; fi
+            sleep 3
+            versions="$(gh api "$path" --paginate --slurp)"
+          done
+          [[ "$ready" == 1 ]]
+          kept="$(crane manifest "$IMAGE@$NEW")"
+          jq -e --arg old "$OLD" 'all(.manifests[]?; .digest != $old)' <<< "$kept" >/dev/null
+          old_id="$(jq -er --arg d "$OLD" '[.[][] | select(.name == $d)] |
+            if length == 0 then "" elif length == 1 and (.[0].metadata.container.tags | length) == 0 then .[0].id
+            else error("Old index still has tags or does not resolve uniquely") end' <<< "$versions")"
+          if [[ -n "$old_id" ]]; then
+            [[ "$old_id" =~ ^[0-9]+$ && "$old_id" != 1670653522 ]]
+            gh api "$path/$old_id" | jq -e --arg d "$OLD" '.name == $d and (.metadata.container.tags | length) == 0' >/dev/null
+            gh api --method DELETE "$path/$old_id"
+          fi
+          for tag in "$SOURCE" 1.26.0 latest; do
+            [[ "$(crane digest "$IMAGE:$tag")" == "$NEW" ]]
+          done
+          for attempt in 1 2 3 4 5 6; do
+            versions="$(gh api "$path" --paginate --slurp)"
+            if jq -e --arg d "$OLD" 'all(.[][]; .name != $d)' <<< "$versions" >/dev/null; then
+              echo "Verified former app index $OLD is absent (version ID: ${old_id:-already absent})" | tee -a "$GITHUB_STEP_SUMMARY"
+              jq -c '[.[][] | {id,name,tags:.metadata.container.tags}]' <<< "$versions" | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Old app index deletion could not be verified"
+          exit 1
