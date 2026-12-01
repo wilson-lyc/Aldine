@@ -1,0 +1,112 @@
+name: Remove legacy Aldine app image tag
+
+on:
+  push:
+    branches: [cnb-support]
+    paths: ['.github/workflows/remove-legacy-app-tag.yml']
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: aldine-cnb-app-image
+  cancel-in-progress: false
+
+jobs:
+  retire:
+    if: github.repository == 'wilson-lyc/Aldine'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    env:
+      IMAGE: ghcr.io/wilson-lyc/aldine-app
+      EXPECTED: sha256:7562502de2a9d2e65e2085b17fd44586c23a8e9a9d4ce8553dc5c75e98ceb91a
+    steps:
+      - name: Install pinned crane release
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 -o crane.tar.gz https://github.com/google/go-containerregistry/releases/download/v0.20.6/go-containerregistry_Linux_x86_64.tar.gz
+          echo 'c1d593d01551f2c9a3df5ca0a0be4385a839bd9b86d4a76e18d7b17d16559127  crane.tar.gz' | sha256sum --check --strict
+          mkdir -p crane-bin
+          tar -xzf crane.tar.gz -C crane-bin crane
+          echo "$RUNNER_TEMP/crane-bin" >> "$GITHUB_PATH"
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Isolate and remove only cnb-support
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          verify_kept() {
+            [[ "$(crane digest "$IMAGE:1.26.0")" == "$EXPECTED" ]] &&
+              [[ "$(crane digest "$IMAGE:latest")" == "$EXPECTED" ]]
+          }
+          verify_kept
+          if ! old="$(crane digest "$IMAGE:cnb-support" 2>"$RUNNER_TEMP/old-tag-error")"; then
+            if grep -q 'MANIFEST_UNKNOWN' "$RUNNER_TEMP/old-tag-error"; then
+              echo "cnb-support is already absent; 1.26.0 and latest are unchanged."
+              exit 0
+            fi
+            cat "$RUNNER_TEMP/old-tag-error" >&2
+            exit 1
+          fi
+          [[ "$old" == "$EXPECTED" ]]
+          path=users/wilson-lyc/packages/container/aldine-app/versions
+          if ! versions="$(gh api "$path" --paginate --slurp)"; then
+            path=user/packages/container/aldine-app/versions
+            versions="$(gh api "$path" --paginate --slurp)"
+          fi
+          original_id="$(jq -er --arg d "$EXPECTED" '[.[][] | select(.name == $d and (.metadata.container.tags | index("cnb-support")) and (.metadata.container.tags | index("1.26.0")) and (.metadata.container.tags | index("latest")))] | if length == 1 then .[0].id else error("unexpected original image state") end' <<< "$versions")"
+          work="$(mktemp -d)"
+          tmp=""
+          deleted=0
+          cleanup() {
+            status=$?
+            if [[ "$status" != 0 && "$deleted" == 0 && -n "$tmp" ]]; then
+              if [[ "$(crane digest "$IMAGE:cnb-support" 2>/dev/null || true)" == "$tmp" ]]; then
+                crane copy "$IMAGE@$EXPECTED" "$IMAGE:cnb-support" || echo "::error::Could not roll back the temporary tag move"
+              fi
+            fi
+            exit "$status"
+          }
+          trap cleanup EXIT
+
+          printf 'Aldine retired tag, run %s attempt %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$work/retired-tag.txt"
+          tar -czf "$work/layer.tar.gz" -C "$work" retired-tag.txt
+          crane append --new_tag "$IMAGE:cnb-support" --new_layer "$work/layer.tar.gz" --output "$work/image.tar"
+          tmp="$(crane digest --tarball "$work/image.tar")"
+          [[ "$tmp" =~ ^sha256:[0-9a-f]{64}$ && "$tmp" != "$EXPECTED" ]]
+          crane push "$work/image.tar" "$IMAGE:cnb-support"
+          [[ "$(crane digest "$IMAGE:cnb-support")" == "$tmp" ]]
+          verify_kept
+
+          temporary_id=""
+          for attempt in 1 2 3 4 5 6; do
+            versions="$(gh api "$path" --paginate --slurp)"
+            temporary_id="$(jq -r --arg d "$tmp" '[.[][] | select(.name == $d and .metadata.container.tags == ["cnb-support"])] | if length == 1 then .[0].id else empty end' <<< "$versions")"
+            if [[ -n "$temporary_id" ]]; then break; fi
+            sleep 3
+          done
+          [[ "$temporary_id" =~ ^[0-9]+$ && "$temporary_id" != "$original_id" ]]
+          gh api "$path/$temporary_id" | jq -e --arg d "$tmp" '.name == $d and .metadata.container.tags == ["cnb-support"]' >/dev/null
+          gh api "$path/$original_id" | jq -e --arg d "$EXPECTED" '.name == $d and (.metadata.container.tags | index("1.26.0") != null and index("latest") != null and index("cnb-support") == null)' >/dev/null
+          gh api --method DELETE "$path/$temporary_id"
+          deleted=1
+
+          for attempt in 1 2 3 4 5 6; do
+            if ! crane digest "$IMAGE:cnb-support" 2>"$work/registry-error" &&
+               grep -q 'MANIFEST_UNKNOWN' "$work/registry-error"; then
+              verify_kept
+              echo "Verified cnb-support is absent and 1.26.0 and latest remain at $EXPECTED." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::Unable to verify the old tag is absent"
+          exit 1
