@@ -23,7 +23,7 @@ import { checkCloneUrl, jsonResponse, RemoteApiError, type RemoteConnection, typ
  *  - GET /user/groups?page=&page_size= → OrganizationAccess[] { path, name }
  * Required token scopes: account-profile:r (connect), account-engage:r
  * (repos and groups), repo-basic-info:r and repo-code:r (read/import),
- * repo-pr:r (list pull requests), repo-pr:rw (create one) and
+ * repo-code:rw (push), repo-pr:r (list pull requests), repo-pr:rw (create one) and
  * group-resource:rw (create a repository).
  *
  * Git over https takes the token as the basic-auth password with the fixed
@@ -134,7 +134,7 @@ export const cnb: RemoteProvider = {
   changeRequestLabel: 'pull request',
   selfHosted: false,
   baseUrlRequired: false,
-  tokenScopeHint: 'account-profile:r and account-engage:r to connect; repo-basic-info:r and repo-code:r to read and import, repo-pr:r to list pull requests; publishing needs repo-pr:rw and group-resource:rw',
+  tokenScopeHint: 'account-profile:r and account-engage:r to connect; repo-basic-info:r and repo-code:r to read and import, repo-pr:r to list pull requests; use repo-code:rw to push, repo-pr:rw to open a pull request, and group-resource:rw to create a repository',
   pathHint: 'Expected "org/repo"',
 
   oauthEnabled() { return false; },

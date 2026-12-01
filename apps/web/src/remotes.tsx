@@ -1,5 +1,6 @@
 import type { ReactElement } from 'react';
 import type { RemoteProviderId } from './api';
+import cnbSymbol from './assets/cnb-symbol.svg';
 
 export type { RemoteProviderId } from './api';
 
@@ -44,10 +45,12 @@ const GITEA_ICON = (
   <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M4 9h12v6a5 5 0 0 1-5 5H9a5 5 0 0 1-5-5V9Z"/><path d="M16 11h1.5a2.5 2.5 0 0 1 0 5H16"/><path d="M8 3c0 1.5 1 1.5 1 3M12 3c0 1.5 1 1.5 1 3"/></svg>
 );
 
-/* A cube: CNB is a single cloud-native build host, so no instance variant needs a second mark. */
+/* Official color symbol: https://docs.cnb.cool/en/logo.html */
 const CNB_ICON = (
-  <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" style={{ flexShrink: 0 }} aria-hidden="true"><path d="M12 2 3 7v10l9 5 9-5V7l-9-5Z"/><path d="m3 7 9 5 9-5M12 12v10"/></svg>
+  <img src={cnbSymbol} width={15} height={15} style={{ flexShrink: 0 }} alt="" aria-hidden="true" data-testid="cnb-provider-icon" />
 );
+
+const CNB_SCOPE_NOTE = ' with account-profile:r, account-engage:r, repo-basic-info:r and repo-code:r for reading and importing, and repo-pr:r to list pull requests. For pushing, use repo-code:rw instead of repo-code:r. Opening a pull request also needs repo-pr:rw; creating a new repository also needs group-resource:rw.';
 
 export const REMOTES: Record<RemoteProviderId, RemoteDescriptor> = {
   github: {
@@ -99,10 +102,10 @@ export const REMOTES: Record<RemoteProviderId, RemoteDescriptor> = {
     label: 'CNB',
     icon: CNB_ICON,
     changeRequest: 'pull request',
-    tokenPlaceholder: 'CNB token (needs Git read/write, Issue & PR management and Migration tools)',
-    tokenHelp: 'Create one on CNB under Profile → Access tokens, with the Git read/write, Issue & PR management and Migration tools scenarios selected.',
+    tokenPlaceholder: 'CNB personal access token',
+    tokenHelp: `Create a token on CNB under Profile → Access tokens${CNB_SCOPE_NOTE}`,
     tokenPage: () => 'https://cnb.cool/profile/token',
-    tokenPageNote: ' with the Git read/write, Issue & PR management and Migration tools scenarios selected.',
+    tokenPageNote: CNB_SCOPE_NOTE,
     selfHosted: false,
     baseUrlRequired: false,
     defaultBaseUrl: 'https://cnb.cool',

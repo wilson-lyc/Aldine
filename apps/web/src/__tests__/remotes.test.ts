@@ -60,10 +60,12 @@ describe('CNB descriptor', () => {
   });
 
   it('names the token scopes in concrete, user-facing text', () => {
-    expect(cnb.tokenPlaceholder).toBe('CNB token (needs Git read/write, Issue & PR management and Migration tools)');
+    expect(cnb.tokenPlaceholder).toBe('CNB personal access token');
     expect(cnb.tokenHelp).toContain('Profile → Access tokens');
-    expect(cnb.tokenHelp).toContain('Migration tools');
-    expect(cnb.tokenPageNote).toContain('Migration tools');
+    expect(cnb.tokenPageNote).toContain('repo-code:r for reading and importing');
+    expect(cnb.tokenPageNote).toContain('For pushing, use repo-code:rw');
+    expect(cnb.tokenPageNote).toContain('Opening a pull request also needs repo-pr:rw');
+    expect(cnb.tokenPageNote).toContain('creating a new repository also needs group-resource:rw');
   });
 
   it('is a known remote provider', () => {

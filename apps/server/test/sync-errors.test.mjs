@@ -37,6 +37,10 @@ for (const stderr of [
 eq(explainGitFailure("fatal: unable to access 'https://x/y.git/': The requested URL returned error: 403", { ...ctx, op: 'fetch' })?.error,
   'GitHub refused this token access to octo/paper. Replace it in Git access.', 'a refused fetch does not claim the token can read');
 
+eq(explainGitFailure('The requested URL returned error: 403', { ...ctx, label: 'CNB' })?.error,
+  'CNB refused the push to octo/paper. In Git access, use a token with repo-code:rw and an account allowed to push to this branch.',
+  'a refused CNB push names the required scope and checks branch permissions');
+
 // ---- protected branches, before the generic refusals ----
 {
   const gh = explainGitFailure('remote: error: GH006: Protected branch update failed for refs/heads/main.\nremote: error: Changes must be made through a pull request.\n ! [remote rejected] main -> main (protected branch hook declined)', ctx);
@@ -107,6 +111,9 @@ eq(explainGitFailure('', ctx), null, 'empty → null');
   eq(missing?.error, 'GitLab has no repository grp/sub/paper that this token can see. Check the name, or use a token with access to it.', 'names the path and the two fixes');
   eq(explainRepoReadFailure(new RemoteApiError('GitLab API 403: {"message":"403 Forbidden"}', 403), read)?.error,
     'This GitLab token cannot read grp/sub/paper. Use a token with access to it.', '403 → no access');
+  const cnb = explainRepoReadFailure(new RemoteApiError('CNB API 403', 403), { ...read, label: 'CNB' });
+  eq(cnb?.code, 'no-access', 'a refused CNB metadata request keeps the no-access code');
+  eq(cnb?.error, 'CNB refused access to the repository details for grp/sub/paper. Check that the token covers this repository and has repo-basic-info:r. Code access (repo-code) is a separate permission.', 'CNB metadata errors identify the token scope without blaming Git');
   eq(explainRepoReadFailure(new RemoteApiError('GitLab API 401: {"message":"401 Unauthorized"}', 401), read)?.code, 'token-invalid', '401 → a refused token');
   eq(explainRepoReadFailure(new RemoteApiError('GitLab API 503: <html>', 503), { ...read, host: 'gitlab.example.org' })?.error,
     'gitlab.example.org is not answering right now. Try again in a moment.', '5xx → the instance, by name');

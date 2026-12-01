@@ -19,7 +19,9 @@ What 1.0 changes about that is in [docs/STABILITY.md](docs/STABILITY.md).
   password. `REMOTE_PROVIDERS` now includes `cnb` (default
   `github,gitlab,gitea,cnb`); `CNB_API_BASE` is a test-only override. GitHub,
   GitLab and Gitea behavior and the visual editor's byte stability are
-  unchanged.
+  unchanged. The UI uses the official CNB symbol and explains separately
+  which token scopes are required to import, push, open a pull request or
+  create a repository.
 - **Connect to Zotero**: on a server whose administrator registered an
   application at zotero.org/oauth/apps (`ZOTERO_OAUTH_CLIENT_KEY`,
   `ZOTERO_OAUTH_CLIENT_SECRET`, with `ALDINE_PUBLIC_URL` set), the Zotero panel and Account settings show

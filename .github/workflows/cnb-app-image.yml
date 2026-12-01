@@ -28,6 +28,7 @@ jobs:
     timeout-minutes: 45
     env:
       IMAGE: ghcr.io/wilson-lyc/aldine-app
+      TAG: sha-${{ github.sha }}
       DOCKER_BUILD_RECORD_UPLOAD: 'false'
     steps:
       - uses: actions/checkout@v4
@@ -47,7 +48,7 @@ jobs:
           file: apps/server/Dockerfile
           platforms: linux/amd64
           push: true
-          tags: ${{ env.IMAGE }}:cnb-support
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
           labels: |
             org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
             org.opencontainers.image.revision=${{ github.sha }}
@@ -57,7 +58,7 @@ jobs:
         run: |
           set -euo pipefail
           test -n "$EXPECTED_DIGEST"
-          ref="$IMAGE:cnb-support"
+          ref="$IMAGE:$TAG"
           for attempt in 1 2 3 4 5; do
             actual="$(docker buildx imagetools inspect "$ref" --format '{{json .Manifest.Digest}}' | tr -d '"' || true)"
             if [[ "$actual" == "$EXPECTED_DIGEST" ]]; then

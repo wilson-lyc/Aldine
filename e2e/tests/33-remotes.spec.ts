@@ -315,6 +315,9 @@ test.describe('CNB sync', () => {
     await page.goto('/');
     await startFrom(page, 'new-from-cnb');
     await expect(page.getByTestId('cnb-import')).toBeVisible();
+    const icon = page.getByTestId('cnb-import').getByTestId('cnb-provider-icon');
+    await expect(icon).toBeVisible();
+    await expect.poll(() => icon.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBe(320);
     const disconnect = page.getByTestId('cnb-disconnect');
     const tokenInput = page.getByTestId('cnb-token');
     await expect(disconnect.or(tokenInput)).toBeVisible();

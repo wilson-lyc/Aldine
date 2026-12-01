@@ -61,7 +61,9 @@ export function explainGitFailure(message: string, ctx: GitContext): SyncRefusal
     return {
       status: 403, code: 'no-access',
       error: ctx.op === 'push'
-        ? `This token can read ${fullName} but not push to it. Replace it in Git access.`
+        ? label === 'CNB'
+          ? `CNB refused the push to ${fullName}. In Git access, use a token with repo-code:rw and an account allowed to push to this branch.`
+          : `This token can read ${fullName} but not push to it. Replace it in Git access.`
         : `${label} refused this token access to ${fullName}. ${fix}`,
     };
   }
@@ -107,7 +109,12 @@ export function explainRepoReadFailure(err: unknown, ctx: ReadRepoContext): Sync
   if (noAnswer(err)) return { status: 502, code: 'unreachable', error: `Could not reach ${where} just now. Try again in a moment.` };
   if (!(err instanceof RemoteApiError)) return null;
   if (err.status === 404) return { status: 404, code: 'repo-missing', error: `${ctx.label} has no repository ${ctx.fullName} that this token can see. Check the name, or use a token with access to it.` };
-  if (err.status === 403) return { status: 403, code: 'no-access', error: `This ${ctx.label} token cannot read ${ctx.fullName}. Use a token with access to it.` };
+  if (err.status === 403) {
+    const error = ctx.label === 'CNB'
+      ? `CNB refused access to the repository details for ${ctx.fullName}. Check that the token covers this repository and has repo-basic-info:r. Code access (repo-code) is a separate permission.`
+      : `This ${ctx.label} token cannot read ${ctx.fullName}. Use a token with access to it.`;
+    return { status: 403, code: 'no-access', error };
+  }
   if (err.status === 401) return { status: 401, code: 'token-invalid', error: `${ctx.label} rejected this token. Connect again, or use another token.` };
   if (err.status >= 500) return { status: 502, code: 'unreachable', error: `${where} is not answering right now. Try again in a moment.` };
   return null;
