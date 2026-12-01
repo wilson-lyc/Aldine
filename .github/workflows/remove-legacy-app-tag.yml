@@ -1,4 +1,4 @@
-name: Remove legacy Aldine app image tag
+name: Clean up superseded Aldine app artifacts
 
 on:
   push:
@@ -20,7 +20,8 @@ jobs:
     timeout-minutes: 20
     env:
       IMAGE: ghcr.io/wilson-lyc/aldine-app
-      EXPECTED: sha256:7562502de2a9d2e65e2085b17fd44586c23a8e9a9d4ce8553dc5c75e98ceb91a
+      EXPECTED: sha256:7e4eebb967b4678cd108f5dfdd702eb341550342963bfc42018a913e444627e1
+      RETIRE_TAG: sha-fe5b90b0f761b0cb1f550b382ddaf04f4311fc87
     steps:
       - name: Install pinned crane release
         run: |
@@ -38,7 +39,7 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Isolate and remove only cnb-support
+      - name: Isolate and remove only the source SHA tag
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
@@ -48,9 +49,9 @@ jobs:
               [[ "$(crane digest "$IMAGE:latest")" == "$EXPECTED" ]]
           }
           verify_kept
-          if ! old="$(crane digest "$IMAGE:cnb-support" 2>"$RUNNER_TEMP/old-tag-error")"; then
+          if ! old="$(crane digest "$IMAGE:$RETIRE_TAG" 2>"$RUNNER_TEMP/old-tag-error")"; then
             if grep -q 'MANIFEST_UNKNOWN' "$RUNNER_TEMP/old-tag-error"; then
-              echo "cnb-support is already absent; 1.26.0 and latest are unchanged."
+              echo "$RETIRE_TAG is already absent; 1.26.0 and latest are unchanged."
               exit 0
             fi
             cat "$RUNNER_TEMP/old-tag-error" >&2
@@ -62,15 +63,16 @@ jobs:
             path=user/packages/container/aldine-app/versions
             versions="$(gh api "$path" --paginate --slurp)"
           fi
-          original_id="$(jq -er --arg d "$EXPECTED" '[.[][] | select(.name == $d and (.metadata.container.tags | index("cnb-support")) and (.metadata.container.tags | index("1.26.0")) and (.metadata.container.tags | index("latest")))] | if length == 1 then .[0].id else error("unexpected original image state") end' <<< "$versions")"
+          original_id="$(jq -er --arg d "$EXPECTED" --arg tag "$RETIRE_TAG" '[.[][] | select(.name == $d and (.metadata.container.tags | index($tag)) and (.metadata.container.tags | index("1.26.0")) and (.metadata.container.tags | index("latest")))] | if length == 1 then .[0].id else error("unexpected original image state") end' <<< "$versions")"
+          [[ "$original_id" == 1670653522 ]]
           work="$(mktemp -d)"
           tmp=""
           deleted=0
           cleanup() {
             status=$?
             if [[ "$status" != 0 && "$deleted" == 0 && -n "$tmp" ]]; then
-              if [[ "$(crane digest "$IMAGE:cnb-support" 2>/dev/null || true)" == "$tmp" ]]; then
-                crane copy "$IMAGE@$EXPECTED" "$IMAGE:cnb-support" || echo "::error::Could not roll back the temporary tag move"
+              if [[ "$(crane digest "$IMAGE:$RETIRE_TAG" 2>/dev/null || true)" == "$tmp" ]]; then
+                crane copy "$IMAGE@$EXPECTED" "$IMAGE:$RETIRE_TAG" || echo "::error::Could not roll back the temporary tag move"
               fi
             fi
             exit "$status"
@@ -79,34 +81,94 @@ jobs:
 
           printf 'Aldine retired tag, run %s attempt %s\n' "$GITHUB_RUN_ID" "$GITHUB_RUN_ATTEMPT" > "$work/retired-tag.txt"
           tar -czf "$work/layer.tar.gz" -C "$work" retired-tag.txt
-          crane append --new_tag "$IMAGE:cnb-support" --new_layer "$work/layer.tar.gz" --output "$work/image.tar"
+          crane append --new_tag "$IMAGE:$RETIRE_TAG" --new_layer "$work/layer.tar.gz" --output "$work/image.tar"
           tmp="$(crane digest --tarball "$work/image.tar")"
           [[ "$tmp" =~ ^sha256:[0-9a-f]{64}$ && "$tmp" != "$EXPECTED" ]]
-          crane push "$work/image.tar" "$IMAGE:cnb-support"
-          [[ "$(crane digest "$IMAGE:cnb-support")" == "$tmp" ]]
+          crane push "$work/image.tar" "$IMAGE:$RETIRE_TAG"
+          [[ "$(crane digest "$IMAGE:$RETIRE_TAG")" == "$tmp" ]]
           verify_kept
 
           temporary_id=""
           for attempt in 1 2 3 4 5 6; do
             versions="$(gh api "$path" --paginate --slurp)"
-            temporary_id="$(jq -r --arg d "$tmp" '[.[][] | select(.name == $d and .metadata.container.tags == ["cnb-support"])] | if length == 1 then .[0].id else empty end' <<< "$versions")"
+            temporary_id="$(jq -r --arg d "$tmp" --arg tag "$RETIRE_TAG" '[.[][] | select(.name == $d and .metadata.container.tags == [$tag])] | if length == 1 then .[0].id else empty end' <<< "$versions")"
             if [[ -n "$temporary_id" ]]; then break; fi
             sleep 3
           done
           [[ "$temporary_id" =~ ^[0-9]+$ && "$temporary_id" != "$original_id" ]]
-          gh api "$path/$temporary_id" | jq -e --arg d "$tmp" '.name == $d and .metadata.container.tags == ["cnb-support"]' >/dev/null
-          gh api "$path/$original_id" | jq -e --arg d "$EXPECTED" '.name == $d and (.metadata.container.tags | index("1.26.0") != null and index("latest") != null and index("cnb-support") == null)' >/dev/null
+          gh api "$path/$temporary_id" | jq -e --arg d "$tmp" --arg tag "$RETIRE_TAG" '.name == $d and .metadata.container.tags == [$tag]' >/dev/null
+          gh api "$path/$original_id" | jq -e --arg d "$EXPECTED" --arg tag "$RETIRE_TAG" '.name == $d and (.metadata.container.tags | index("1.26.0") != null and index("latest") != null and index($tag) == null)' >/dev/null
           gh api --method DELETE "$path/$temporary_id"
           deleted=1
 
           for attempt in 1 2 3 4 5 6; do
-            if ! crane digest "$IMAGE:cnb-support" 2>"$work/registry-error" &&
+            if ! crane digest "$IMAGE:$RETIRE_TAG" 2>"$work/registry-error" &&
                grep -q 'MANIFEST_UNKNOWN' "$work/registry-error"; then
               verify_kept
-              echo "Verified cnb-support is absent and 1.26.0 and latest remain at $EXPECTED." | tee -a "$GITHUB_STEP_SUMMARY"
+              echo "Verified $RETIRE_TAG is absent and 1.26.0 and latest remain at $EXPECTED." | tee -a "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
             sleep 3
           done
           echo "::error::Unable to verify the old tag is absent"
+          exit 1
+
+      - name: Delete only the former app index's unreferenced children
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          path=users/wilson-lyc/packages/container/aldine-app/versions
+          old_platform=sha256:26055bd343e1d6698791e93a8c97b6ba5a4cf15eee16106f40701341923fea6a
+          old_attestation=sha256:5c42df1c9f4bb6ae001aecceb55d48188217fcec08d4b6c9262e416066a9387b
+          index="$(crane manifest "$IMAGE@$EXPECTED")"
+          children="$(jq -ce '[.manifests[].digest] | unique | select(length == 2)' <<< "$index")"
+          jq -e --arg a "$old_platform" --arg b "$old_attestation" 'all(.[]; . != $a and . != $b)' <<< "$children" >/dev/null
+
+          # Confirm every remaining package version is either part of the kept index
+          # or one of the two known old children. An unexpected index may share a child.
+          versions="$(gh api "$path" --paginate --slurp)"
+          jq -e --arg keep "$EXPECTED" --arg a "$old_platform" --arg b "$old_attestation" --argjson children "$children" '
+            [ .[][] | .name ] as $all |
+            (([$keep] + $children) - $all | length) == 0 and
+            ($all - ([$keep,$a,$b] + $children) | length) == 0
+          ' <<< "$versions" >/dev/null
+
+          for child in $(jq -r '.[]' <<< "$children"); do
+            manifest="$(crane manifest "$IMAGE@$child")"
+            jq -e --arg a "$old_platform" --arg b "$old_attestation" '
+              .manifests == null and ([.. | objects | .digest? // empty] | all(. != $a and . != $b))
+            ' <<< "$manifest" >/dev/null
+          done
+
+          for entry in "1669157765:$old_attestation" "1669157701:$old_platform"; do
+            id="${entry%%:*}"
+            digest="${entry#*:}"
+            if jq -e --arg digest "$digest" 'any(.[][]; .name == $digest)' <<< "$versions" >/dev/null; then
+              gh api "$path/$id" | jq -e --arg digest "$digest" '
+                .name == $digest and ((.metadata.container.tags // []) | length) == 0
+              ' >/dev/null
+              gh api --method DELETE "$path/$id"
+              echo "Deleted old app manifest $digest (version $id)"
+            fi
+          done
+          for tag in 1.26.0 latest; do
+            [[ "$(crane digest "$IMAGE:$tag")" == "$EXPECTED" ]]
+          done
+          for child in $(jq -r '.[]' <<< "$children"); do
+            [[ "$(crane digest "$IMAGE@$child")" == "$child" ]]
+          done
+          for attempt in 1 2 3 4 5 6; do
+            versions="$(gh api "$path" --paginate --slurp)"
+            if jq -e --arg keep "$EXPECTED" --argjson children "$children" '
+              [.[][]] as $all |
+              ($all | map(.name) | sort) == ([$keep] + $children | sort) and
+              any($all[]; .name == $keep and (.metadata.container.tags | sort) == ["1.26.0","latest"])
+            ' <<< "$versions" >/dev/null; then
+              echo "Verified only the new app index and its two child manifests remain; its tags are 1.26.0 and latest." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::error::The final package inventory did not match the expected image"
           exit 1
