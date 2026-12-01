@@ -1,8 +1,7 @@
-# CNB cloud-native build.
-# Publishing follows two rules that also govern the GHCR workflow:
-#   - the version comes only from package.json (scripts/cnb/version.sh)
-#   - a version tag is immutable; only `latest` moves
-# The `$: vscode` entry below is the untouched cloud dev environment.
+# CNB pipeline: manual mirror of prebuilt GHCR images into the CNB registry.
+# Images are built on GitHub only; this pipeline never builds. The version
+# comes solely from package.json (scripts/cnb/version.sh). The `$: vscode`
+# entry below is the untouched cloud dev environment.
 $:
   vscode:
     - runner:
@@ -10,11 +9,10 @@ $:
       services:
         - vscode
 
-# App + compiler (medium scheme, the published default). The full TeX Live
-# variant is ~9 GB and opt-in, so it stays on GHCR / local compose; see
-# docs/CNB_PIPELINE.md. Single-arch amd64 only.
-main:
-  push: &cnb_publish
+# Mirror runs only from the web_trigger button (see .cnb/web_trigger.yml).
+# "**" makes the button available on every branch that carries this config.
+"**":
+  web_trigger_sync:
     - runner:
         tags: cnb:arch:amd64
         cpus: 8
@@ -25,17 +23,11 @@ main:
       stages:
         - name: 读取并校验版本
           script: bash scripts/cnb/version.sh
-        - name: 构建并推送 app 镜像
+        - name: 同步 app 镜像 (GHCR -> CNB)
           timeout: 30m
-          script: bash scripts/cnb/build-push.sh aldine-app . apps/server/Dockerfile
-        - name: 构建并推送 compiler 镜像 (medium)
-          # tlmgr installs ~3000 TeX Live packages; a single large download can
-          # exceed CNB's default 10m no-output timeout. Declaring timeout also
-          # raises the no-output watchdog to the same value (_job-level field).
-          timeout: 4h
-          script: bash scripts/cnb/build-push.sh aldine-compiler apps/compiler apps/compiler/Dockerfile TEXLIVE_SCHEME=medium
-
-# A v<version> tag pushes the same images; version.sh refuses drift between
-# the tag and package.json before anything is built.
-v*:
-  tag_push: *cnb_publish
+          script: bash scripts/cnb/sync-image.sh aldine-app
+        - name: 同步 compiler 镜像 (GHCR -> CNB)
+          # A ~5 GB pull can go quiet; this timeout also raises the
+          # no-output watchdog, and sync-image.sh emits a heartbeat.
+          timeout: 2h
+          script: bash scripts/cnb/sync-image.sh aldine-compiler

@@ -1,0 +1,7 @@
+branch:
+  - buttons:
+      - name: 同步镜像到 CNB
+        description: 从 GHCR 同步 app 与 compiler 镜像到 CNB（含 latest 与版本 tag）
+        event: web_trigger_sync
+        permissions:
+          roles: [owner, master, developer]

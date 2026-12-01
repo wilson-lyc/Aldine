@@ -1,5 +1,7 @@
 # CNB 远程接入 + 镜像流水线白盒走读报告
 
+> 补记（2026-12-01）：本报告是 2026-11-30 的时点快照，其中 DevOps 章节描述的是旧的**构建型**流水线（`scripts/cnb/build-push.sh`，`push` / `tag_push` 自动构建）。镜像发布已改为**手动同步**（`scripts/cnb/sync-image.sh`，`web_trigger_sync`）；当前规则以 `docs/CNB_PIPELINE.md` 为准，原行号引用仅作历史记录。
+
 - 评审人：测试工程师（独立 QA，QA 门已开）
 - 日期：2026-11-30
 - 范围：后端 `apps/server/src/{cnb.ts,remote-types.ts,remotes.ts,routes.ts,oauth.ts,db/types.ts,gitops.ts,store.ts}`、`apps/server/test/cnb.test.mjs`、`e2e/tests/{mock-cnb.mjs,33-remotes.spec.ts}`、`e2e/playwright.config.ts`；前端 `apps/web/src/{api.ts,remotes.tsx,__tests__/remotes.test.ts}` 及其余被改组件；DevOps `.cnb.yml`、`scripts/cnb/{version.sh,build-push.sh}`、`docs/CNB_PIPELINE.md`。

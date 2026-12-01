@@ -183,6 +183,14 @@ What 1.0 changes about that is in [docs/STABILITY.md](docs/STABILITY.md).
   page when one is tapped.
 
 ### Changed
+- **CNB image publishing is now a manual mirror.** The CNB pipeline no longer
+  builds images (`scripts/cnb/build-push.sh` is removed); GHCR is the only
+  build target. A **同步镜像到 CNB** button on the branch page
+  (`web_trigger_sync`) mirrors the prebuilt app and compiler images from
+  `ghcr.io/wilson-lyc` into the CNB Docker registry. Both the version tag and
+  `:latest` are pushed; the next sync after a `package.json` version bump
+  moves `latest` to the new image automatically. Version still comes only
+  from `package.json`. See [docs/CNB_PIPELINE.md](docs/CNB_PIPELINE.md).
 - The "publish to a git host" hint shows once per browser instead of once per
   project, so it no longer covers buttons on every new project.
 - Sign-in: the card's title is its heading again (it was drawn as a grey
